@@ -1,0 +1,128 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Check if user owns a document by customerId field (flexible for different structures)
+    function isCustomer() {
+      return isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.uid == request.auth.uid
+      );
+    }
+    
+    // Check if booking belongs to user (for queries)
+    function ownsBooking() {
+      return isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.uid == request.auth.uid ||
+        (resource.data.customerEmail != null && 
+         resource.data.customerEmail == request.auth.token.email)
+      );
+    }
+
+    // Users collection - flexible for any user data structure
+    match /users/{userId} {
+      // Users can read/write their own document
+      allow read, write: if isOwner(userId);
+      
+      // Any subcollections under users - works for bookings, vehicles, addresses, etc.
+      // This handles different structures the mobile app might use
+      match /{subcollection=**} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // Bookings collection - flexible for different booking structures
+    match /bookings/{bookingId} {
+      // Allow read if:
+      // 1. User is NOT authenticated (guest) - allows anyone to read by bookingId
+      //    This is needed for the matching-detailer screen to work for guest bookings
+      // 2. User is authenticated AND owns the booking
+      // 3. User is authenticated AND booking email matches
+      allow read: if 
+        // Guest access - allow anyone to read bookings (needed for matching screen)
+        // In production, you might want to add additional checks here
+        true ||
+        // Authenticated user owns booking
+        ownsBooking() ||
+        // Authenticated user can read guest bookings with their email (for linking)
+        (isAuthenticated() && 
+         resource.data.customerEmail == request.auth.token.email);
+      
+      // Allow create for anyone (guests and authenticated users from both apps)
+      allow create: if true;
+      
+      // Allow update if:
+      // 1. User owns the booking
+      // 2. Linking guest booking to account (email match and setting customerId)
+      // 3. Backward compatibility for different structures
+      // 4. Allow detailers to update booking status (for accepting jobs)
+      allow update: if 
+        // Allow updates for authenticated users who own the booking
+        (isAuthenticated() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.userId == request.auth.uid ||
+          resource.data.uid == request.auth.uid ||
+          // Linking guest booking (email matches and setting customerId)
+          (resource.data.customerId == null && 
+           resource.data.customerEmail == request.auth.token.email &&
+           request.resource.data.customerId == request.auth.uid) ||
+          (resource.data.userId == null && 
+           resource.data.customerEmail == request.auth.token.email &&
+           request.resource.data.userId == request.auth.uid)
+        )) ||
+        // Allow detailers to update booking status when accepting
+        (isAuthenticated() && 
+         request.resource.data.detailerId == request.auth.uid &&
+         request.resource.data.status == 'accepted');
+      
+      // Allow delete if user owns it
+      allow delete: if isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.uid == request.auth.uid
+      );
+    }
+
+    // Detailers collection - for detailer profiles
+    match /detailers/{detailerId} {
+      // Allow read for authenticated users (customers can see detailer info)
+      allow read: if isAuthenticated() || request.auth == null;
+      
+      // Allow detailers to read/write their own profile
+      allow write: if isAuthenticated() && request.auth.uid == detailerId;
+    }
+
+    // Providers collection - flexible structure
+    match /providers/{providerId} {
+      allow read: if isAuthenticated();
+      
+      // Any subcollections (jobs, bookings, etc.)
+      match /{subcollection=**} {
+        allow read, write: if isAuthenticated();
+      }
+    }
+
+    // Catch-all for any other collections the mobile app might use
+    // This ensures we don't break anything
+    match /{collection}/{document=**} {
+      // Allow authenticated users to read/write their own data
+      // This is a safety net for collections we haven't explicitly defined
+      allow read, write: if isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.uid == request.auth.uid
+      );
+    }
+  }
+}

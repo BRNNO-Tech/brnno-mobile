@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "brnno-detailer",
+    "slug": "brnno-detailer",
+    "scheme": "brnno-detailer",
+    "version": "1.0.0",
+    "sdkVersion": "54.0.0",
+    "jsEngine": "hermes",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "plugins": [
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location to show job locations and navigate to customers."
+        }
+      ]
+    ],
+    "ios": {
+      "newArchEnabled": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Allow $(PRODUCT_NAME) to use your location to show job locations and navigate to customers.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Allow $(PRODUCT_NAME) to use your location to show job locations and navigate to customers."
+      }
+    },
+    "android": {
+      "newArchEnabled": false,
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
+    }
+  }
+}
